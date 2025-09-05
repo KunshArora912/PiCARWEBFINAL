@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pi Car Controller</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary-color: #3498db;
+            --secondary-color: #2ecc71;
+            --warning-color: #e74c3c;
+            --background-color: #f4f4f4;
+            --text-color: #333;
+            --card-bg: #ffffff;
+            --shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: var(--background-color);
+            color: var(--text-color);
+            padding: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border-radius: 10px;
+            box-shadow: var(--shadow);
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        .camera-feed {
+            width: 100%;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        }
+
+        .controls {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .arrow-buttons {
+            display: grid;
+            grid-template-areas:
+                ".    up    ."
+                "left stop right"
+                ".  down   .";
+            gap: 15px;
+            justify-content: center;
+            margin: 20px 0;
+        }
+
+        button {
+            width: 70px;
+            height: 70px;
+            font-size: 20px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background-color: var(--primary-color);
+            color: white;
+            outline: none;
+        }
+
+        button:hover {
+            transform: scale(1.05);
+            opacity: 0.9;
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        #up    { grid-area: up; }
+        #down  { grid-area: down; }
+        #left  { grid-area: left; }
+        #right { grid-area: right; }
+        #stop  { 
+            grid-area: stop; 
+            background-color: var(--secondary-color);
+        }
+
+        #maneuver {
+            background-color: var(--warning-color);
+            padding: 10px 20px;
+            font-size: 16px;
+            display: none;
+            margin-top: 10px;
+        }
+
+        .status {
+            text-align: center;
+            margin: 10px 0;
+            font-weight: bold;
+        }
+
+        .obstacle-warning {
+            color: var(--warning-color);
+            text-align: center;
+            margin: 10px 0;
+            display: none;
+        }
+
+        .distance-indicator {
+            height: 20px;
+            background-color: #ddd;
+            border-radius: 10px;
+            margin: 10px 0;
+            overflow: hidden;
+        }
+
+        .distance-bar {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #2ecc71, #e74c3c);
+            transition: width 0.3s ease;
+        }
+
+        @media (max-width: 768px) {
+            .dashboard {
+                grid-template-columns: 1fr;
+            }
+            
+            button {
+                width: 60px;
+                height: 60px;
+                font-size: 18px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Pi Car Controller</h1>
+        <p>Depth Camera & Obstacle Detection</p>
+    </div>
+
+    <div class="dashboard">
+        <div class="card">
+            <h3>Depth Camera View</h3>
+            <img src="/video_feed" class="camera-feed" alt="Depth Camera Stream">
+            
+            <div class="distance-indicator">
+                <div class="distance-bar" id="distanceBar"></div>
+            </div>
+            <div class="obstacle-warning" id="obstacleWarning">
+                ⚠️ Obstacle Detected!
+            </div>
+            <button id="maneuver" onclick="maneuverAround()">Maneuver Around</button>
+        </div>
+
+        <div class="card">
+            <h3>Naive Map</h3>
+            <img src="/naive_map_feed" class="camera-feed" alt="Naive Map">
+            <div style="display: flex; justify-content: space-between; margin-top: 10px;">
+                <form action="/reset_naive_map" method="post" style="display: inline;">
+                    <button type="submit" style="width: auto; padding: 5px 10px;">Reset Map</button>
+                </form>
+                <a href="/save_naive_map" target="_blank" style="display: inline-block; padding: 5px 10px; background: #3498db; color: white; text-decoration: none; border-radius: 5px; font-size: 14px;">Save PNG</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="card controls">
+        <h3>Manual Controls</h3>
+        <p class="status" id="status">Status: Ready</p>
+        <div class="arrow-buttons">
+            <button id="up"    onmousedown="sendCommand('forward')"  onmouseup="sendStop()" ontouchstart="sendCommand('forward')" ontouchend="sendStop()">↑</button>
+            <button id="left"  onmousedown="sendCommand('left')"     onmouseup="sendStop()" ontouchstart="sendCommand('left')" ontouchend="sendStop()">←</button>
+            <button id="right" onmousedown="sendCommand('right')"    onmouseup="sendStop()" ontouchstart="sendCommand('right')" ontouchend="sendStop()">→</button>
+            <button id="down"  onmousedown="sendCommand('backward')" onmouseup="sendStop()" ontouchstart="sendCommand('backward')" ontouchend="sendStop()">↓</button>
+            <button id="stop"  onclick="sendStop()">⛔</button>
+        </div>
+        <p>Use arrow keys or click/tap the buttons</p>
+    </div>
+
+    <script>
+        let obstacleDetected = false;
+        let obstacleDistance = 100; // in cm
+        const MIN_DISTANCE = 10; // 10cm minimum distance
+        const WARNING_DISTANCE = 50; // Start warning at 50cm
+        
+        // WebSocket for real-time updates
+        const ws = new WebSocket(`ws://${window.location.host}/ws`);
+        
+        ws.onmessage = function(event) {
+            const data = JSON.parse(event.data);
+            if (data.type === 'obstacle') {
+                updateObstacleStatus(data.distance);
+            }
+        };
+
+        function updateObstacleStatus(distance) {
+            obstacleDistance = distance;
+            const distanceBar = document.getElementById('distanceBar');
+            const obstacleWarning = document.getElementById('obstacleWarning');
+            const maneuverButton = document.getElementById('maneuver');
+            
+            // Update distance indicator
+            let percentage = Math.min(100, (distance / WARNING_DISTANCE) * 100);
+            distanceBar.style.width = `${percentage}%`;
+            
+            // Change color based on distance
+            if (distance < MIN_DISTANCE) {
+                distanceBar.style.backgroundColor = '#e74c3c';
+                obstacleWarning.style.display = 'block';
+                maneuverButton.style.display = 'block';
+                obstacleDetected = true;
+                // Emergency stop if too close
+                if (distance <= MIN_DISTANCE) {
+                    sendStop();
+                }
+            } else if (distance < WARNING_DISTANCE) {
+                distanceBar.style.backgroundColor = '#f39c12';
+                obstacleWarning.style.display = 'block';
+                maneuverButton.style.display = 'block';
+                obstacleDetected = true;
+            } else {
+                distanceBar.style.backgroundColor = '#2ecc71';
+                obstacleWarning.style.display = 'none';
+                maneuverButton.style.display = 'none';
+                obstacleDetected = false;
+            }
+        }
+
+        function maneuverAround() {
+            if (!obstacleDetected) return;
+            
+            // Send command to server to handle obstacle avoidance
+            fetch('/maneuver_around', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'maneuver' })
+            });
+        }
+
+        function sendCommand(dir) {
+            if (obstacleDetected && dir === 'forward') {
+                // Don't allow moving forward if obstacle is detected
+                return;
+            }
+            
+            fetch('/move', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: 'direction=' + dir
+            });
+            
+            document.getElementById('status').textContent = `Status: Moving ${dir}`;
+        }
+
+        function sendStop() {
+            fetch('/move', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: 'direction=stop'
+            });
+            
+            document.getElementById('status').textContent = 'Status: Stopped';
+        }
+
+        // Handle keyboard input
+        let activeKey = null;
+
+        document.addEventListener("keydown", function (event) {
+            if (event.repeat) return;
+
+            switch (event.key) {
+                case "ArrowUp":
+                    if (!obstacleDetected) {
+                        sendCommand("forward");
+                        activeKey = "ArrowUp";
+                    }
+                    break;
+                case "ArrowDown":
+                    sendCommand("backward");
+                    activeKey = "ArrowDown";
+                    break;
+                case "ArrowLeft":
+                    sendCommand("left");
+                    activeKey = "ArrowLeft";
+                    break;
+                case "ArrowRight":
+                    sendCommand("right");
+                    activeKey = "ArrowRight";
+                    break;
+                case " ":
+                    sendStop();
+                    break;
+            }
+        });
+
+        document.addEventListener("keyup", function (event) {
+            if (event.key === activeKey) {
+                sendStop();
+                activeKey = null;
+            }
+        });
+    </script>
+</body>
+</html>
