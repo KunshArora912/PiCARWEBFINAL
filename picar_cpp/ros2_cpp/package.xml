@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>picar_cpp</name>
+  <version>0.1.0</version>
+  <description>ROS 2 C++ nodes for PiCar (LiDAR sector min & depth guard)</description>
+  <maintainer email="kunsh912@gmail.com">Kunsh Arora</maintainer>
+  <license>MIT</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>geometry_msgs</depend>
+</package>
